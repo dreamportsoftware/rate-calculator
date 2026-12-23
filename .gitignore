@@ -1,0 +1,8 @@
+# This project has no npm dependencies, but keep the directory out if one appears.
+node_modules/
+
+# Local Claude Code settings are per-machine, and can hold permissions.
+.claude/settings.local.json
+
+# macOS
+.DS_Store

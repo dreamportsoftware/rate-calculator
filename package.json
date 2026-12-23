@@ -1,0 +1,14 @@
+{
+  "name": "rate-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Day rate calculator — Dreamport Software",
+  "scripts": {
+    "dev": "node server.js",
+    "test": "node --test",
+    "test:watch": "node --test --watch"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,685 @@
+/* ==========================================================================
+   Dreamport Software — Rate Calculator
+   Brand: deep space purple canvas, chevron ribbon accents,
+          Montserrat Alternates (display) + Poppins (UI/body).
+   ========================================================================== */
+
+:root {
+  --dark:      #0B001A;
+  --white:     #FFFFFF;
+  --magenta:   #A83674;
+  --green:     #A2B12F;
+  --blue:      #256CB4;
+  --amber:     #C47C20;
+  --slate:     #85A3BA;
+  --purple:    #9013FE;
+
+  --surface:      rgba(255, 255, 255, 0.035);
+  --surface-hi:   rgba(255, 255, 255, 0.06);
+  --hairline:     rgba(255, 255, 255, 0.10);
+  --hairline-hi:  rgba(255, 255, 255, 0.22);
+  --ink-2:        rgba(255, 255, 255, 0.68);
+  --ink-3:        rgba(255, 255, 255, 0.44);
+
+  --r-lg: 20px;
+  --r-md: 12px;
+  --r-sm: 8px;
+
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+  --maxw: 1180px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  /* Ribbons deliberately run off both side edges. `clip` contains them without
+     a horizontal scrollbar — and unlike `hidden` it does not make this a scroll
+     container, so the sticky results panel keeps working. Must be on <html>:
+     set on <body> alone it propagates to the viewport and scrolls anyway. */
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--dark);
+  color: var(--white);
+  font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-x: clip;
+  /* faint purple bloom from the logo gradient, top-left */
+  background-image:
+    radial-gradient(900px 620px at 12% -6%, rgba(144, 19, 254, 0.20), transparent 68%),
+    radial-gradient(700px 500px at 96% 8%, rgba(168, 54, 116, 0.13), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── Ribbon field ───────────────────────────────────────────────────────── */
+
+.ribbon-field {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Ribbons come in two layers, and the distinction decides how they are aligned:
+
+   .ribbon--bg  Background. Decorative, sits behind/outside the content column,
+                anchored to the VIEWPORT, and must always run off at least one
+                screen edge (see design.md §2 "Always entering from off-screen").
+
+   .ribbon--fg  Foreground. Part of a component's own layout — a footer band, a
+                card spine, an inline flourish. Aligned to the CONTENT COLUMN and
+                never bleeds; its ends are deliberate, flush terminations.
+
+   Mixing them up is what makes a layout look lopsided: a foreground band running
+   off the screen edge no longer agrees with the text it sits beside. */
+.ribbon { opacity: 0.5; }
+.ribbon--bg { position: absolute; }
+.ribbon--fg { position: relative; }
+/* the bundle is much narrower now the lines are tight, so it needs less
+   negative offset to read as coming in from the corner */
+.ribbon--tr { top: -3rem; right: -2.5rem; width: clamp(150px, 20vw, 260px); }
+
+/* Every ribbon path carries pathLength="1", so dashes are expressed in
+   fractions of the path regardless of its real length. That lets CSS set the
+   starting state on the FIRST paint — without it the lines render fully drawn
+   and then visibly retract when JS takes over, which looks like the animation
+   running backwards. No transition here for the same reason. */
+.rib {
+  /* mitred join keeps the 90° apex a sharp point — a round join visibly blunts
+     it at these stroke widths. Butt caps keep the line ends crisply cut. */
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+  stroke-miterlimit: 4;
+  stroke-dasharray: 1;
+}
+
+/* viewport-tracking ribbons: 45% held back at the top of the page */
+.ribbon:not([data-anchor="self"]) .rib { stroke-dashoffset: 0.45; }
+
+/* in-flow ribbons: fully hidden until scrolled into view, then drawn in */
+.ribbon[data-anchor="self"] .rib { stroke-dashoffset: 1; }
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+
+.site-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.5rem var(--gutter) 0;
+  max-width: var(--maxw);
+  margin-inline: auto;
+}
+
+.logo { display: block; line-height: 0; }
+.logo svg { display: block; width: clamp(150px, 18vw, 200px); height: auto; }
+
+.head-tag {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+
+main {
+  position: relative;
+  z-index: 1;
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding: 0 var(--gutter) 4rem;
+}
+
+/* ── Hero ───────────────────────────────────────────────────────────────── */
+
+.hero { padding: clamp(2.5rem, 7vw, 5rem) 0 clamp(2rem, 5vw, 3.25rem); max-width: 46rem; }
+
+.chev-inline { line-height: 0; margin-bottom: 1.5rem; }
+.chev-inline svg { width: 58px; height: 40px; }
+.chev-inline--sm svg { width: 42px; height: 40px; }
+.chev-inline path { stroke-linecap: butt; stroke-linejoin: miter; stroke-miterlimit: 4; }
+
+h1 {
+  font-family: 'Montserrat Alternates', 'Poppins', sans-serif;
+  font-weight: 300;
+  font-size: clamp(2.35rem, 6.2vw, 4.15rem);
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  margin: 0 0 1.15rem;
+}
+
+.hero-sub {
+  font-size: clamp(1rem, 1.5vw, 1.1rem);
+  color: var(--ink-2);
+  font-weight: 300;
+  max-width: 34rem;
+  margin: 0;
+}
+
+/* ── Panels ─────────────────────────────────────────────────────────────── */
+
+.calc { position: relative; }
+
+/* in-flow left breakout — scrolls with the calculator rather than tracking the
+   viewport, and stays out in the gutter where there is no text to obscure */
+/* Anchored to the VIEWPORT's left edge, not to this container: `50% - 50vw`
+   cancels the centring of the max-width wrapper, so the bundle always starts
+   off-screen and enters from the left, whatever the window width. Without this
+   it floats mid-gutter with both ends visible. See design.md §2. */
+.ribbon--l {
+  top: 5rem;
+  left: calc(50% - 50vw - var(--gutter));
+  right: auto;
+  width: clamp(110px, 10vw, 150px);
+  opacity: 0.42;
+}
+@media (max-width: 1200px) { .ribbon--l { display: none; } }
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .calc-grid { grid-template-columns: 1.15fr 0.85fr; gap: 1.5rem; }
+}
+
+.panel {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  padding: clamp(1.5rem, 3.2vw, 2.25rem);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  overflow: hidden;
+}
+
+/* ribbon-derived edge stripe on each card */
+.panel-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+}
+.panel-edge--inputs {
+  background: linear-gradient(180deg,
+    var(--magenta) 0%, var(--magenta) 20%,
+    var(--green)   20%, var(--green)   40%,
+    var(--blue)    40%, var(--blue)    60%,
+    var(--amber)   60%, var(--amber)   80%,
+    var(--slate)   80%, var(--slate)   100%);
+}
+.panel-edge--out {
+  background: linear-gradient(180deg, var(--slate) 0%, var(--magenta) 100%);
+}
+
+.panel-title {
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--slate);
+  margin: 0 0 1.25rem;
+}
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: 1.9rem 0 1.5rem;
+}
+
+/* ── Fields ─────────────────────────────────────────────────────────────── */
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem 1.1rem;
+}
+@media (min-width: 560px) {
+  .field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.field { margin-bottom: 1.15rem; min-width: 0; }
+.field-row > .field { margin-bottom: 0; }
+.field-row { margin-bottom: 1.15rem; }
+
+.field label,
+.field legend {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-bottom: 0.45rem;
+}
+
+.hint {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 300;
+  color: var(--ink-3);
+  letter-spacing: 0.01em;
+}
+
+input[type="date"],
+input[type="number"],
+select {
+  width: 100%;
+  min-width: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 0.7rem 0.85rem;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2385A3BA' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 10px 6px;
+  padding-right: 2.1rem;
+  cursor: pointer;
+}
+select option { background: var(--dark); color: var(--white); }
+
+input:hover, select:hover { border-color: var(--hairline-hi); }
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+.check input:focus-visible + .box,
+.seg-opt input:focus-visible + span {
+  outline: none;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(144, 19, 254, 0.28);
+}
+
+/* native date/number chrome */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.55);
+  cursor: pointer;
+}
+input[type="number"] { -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+.field.is-hidden { display: none; }
+
+/* money input with currency symbol */
+.money { position: relative; }
+.money .sym {
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.95rem;
+  color: var(--slate);
+  pointer-events: none;
+}
+.money input { padding-left: 2.1rem; }
+
+/* checkbox */
+.field--check { border: 0; padding: 0; margin: 0 0 0.35rem; }
+.field--check .check {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--ink-2);
+  cursor: pointer;
+  margin: 0;
+}
+.check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+/* shared tick-box, used by the weekend toggle and every holiday row */
+.box {
+  flex: 0 0 auto;
+  width: 20px; height: 20px;
+  border: 1px solid var(--hairline-hi);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  position: relative;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.box::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.4l2.4 2.4L9.6 3.6' stroke='%230B001A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+input:checked + .box::after { opacity: 1; }
+.check input:checked + .box { background: var(--green); border-color: var(--green); }
+
+/* ── Public holidays ────────────────────────────────────────────────────── */
+
+.holidays { margin-top: 0.25rem; }
+
+.hol-status {
+  font-size: 0.78rem;
+  font-weight: 300;
+  color: var(--ink-3);
+  margin: 0;
+}
+.hol-status.is-error { color: var(--amber); }
+
+.hol-list {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.hol-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.7rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  font-size: 0.83rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, opacity 140ms ease;
+}
+.hol-item:hover { border-color: var(--hairline-hi); }
+.hol-item input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hol-item .box { width: 17px; height: 17px; border-radius: 5px; }
+.hol-item .box::after { background-size: 11px 11px; }
+.hol-item input:checked + .box { background: var(--purple); border-color: var(--purple); }
+.hol-item input:checked + .box::after {
+  /* white tick reads better on purple than the dark one used on green */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 6.4l2.4 2.4L9.6 3.6' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.hol-item:not(:has(input:checked)) { opacity: 0.55; }
+
+.hol-name { font-weight: 400; color: var(--white); min-width: 0; }
+.hol-note {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--slate);
+  white-space: nowrap;
+}
+/* on narrow screens the note wraps and makes that one row taller than its
+   neighbours — the date already tells the story, and the row keeps a title */
+@media (max-width: 559px) {
+  .hol-note { display: none; }
+}
+.hol-date {
+  margin-left: auto;
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* segmented control */
+.seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  padding: 0.35rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  margin-bottom: 1.35rem;
+}
+/* stack below ~460px — side by side, the "→ day rate" hint wraps and the
+   two options end up different heights */
+@media (max-width: 460px) {
+  .seg { grid-template-columns: 1fr; }
+}
+.seg-opt { position: relative; margin: 0; }
+.seg-opt input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.seg-opt > span {
+  display: block;
+  text-align: center;
+  padding: 0.6rem 0.5rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.seg-opt > span em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.seg-opt:hover > span { color: var(--white); }
+.seg-opt input:checked + span {
+  background: rgba(144, 19, 254, 0.20);
+  border-color: rgba(144, 19, 254, 0.55);
+  color: var(--white);
+}
+.seg-opt input:checked + span em { color: var(--slate); }
+
+/* buttons */
+.btn-reset, .btn-copy {
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1px solid var(--hairline-hi);
+  border-radius: 999px;
+  padding: 0.55rem 1.25rem;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.btn-reset:hover, .btn-copy:hover:not(:disabled) {
+  color: var(--white);
+  border-color: var(--white);
+  background: rgba(255, 255, 255, 0.06);
+}
+.btn-copy { width: 100%; margin-top: 1.5rem; }
+.btn-copy:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-copy.is-done { color: var(--green); border-color: var(--green); }
+
+/* ── Results ────────────────────────────────────────────────────────────── */
+
+.panel--out {
+  background: linear-gradient(160deg, rgba(144, 19, 254, 0.12), rgba(255, 255, 255, 0.03));
+  position: sticky;
+  top: 1.5rem;
+}
+@media (max-width: 899px) { .panel--out { position: static; } }
+
+.out-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--slate);
+  margin: 0 0 0.6rem;
+}
+
+.out-value {
+  font-family: 'Montserrat Alternates', 'Poppins', sans-serif;
+  font-weight: 500;
+  font-size: clamp(2.1rem, 5.4vw, 2.9rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.55rem;
+  overflow-wrap: anywhere;
+}
+.out-value.is-error { color: var(--magenta); font-size: clamp(1.3rem, 3vw, 1.6rem); }
+
+.out-note {
+  font-size: 0.82rem;
+  font-weight: 300;
+  color: var(--ink-2);
+  margin: 0;
+  min-height: 1.4em;
+}
+
+.breakdown {
+  margin-top: 1.9rem;
+  border-top: 1px solid var(--hairline);
+  padding-top: 0.4rem;
+}
+
+.bd-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.62rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  font-size: 0.88rem;
+}
+.bd-row:last-child { border-bottom: 0; }
+
+.bd-key {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink-2);
+  font-weight: 300;
+}
+.bd-val {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bd-row--total .bd-key { color: var(--white); font-weight: 500; }
+.bd-row--total .bd-val { font-weight: 600; }
+
+.dot { width: 7px; height: 7px; border-radius: 2px; flex: 0 0 auto; }
+.dot--slate   { background: var(--slate); }
+.dot--blue    { background: var(--blue); }
+.dot--amber   { background: var(--amber); }
+.dot--green   { background: var(--green); }
+.dot--magenta { background: var(--magenta); }
+.dot--purple  { background: var(--purple); }
+
+/* ── Notes ──────────────────────────────────────────────────────────────── */
+
+.notes { padding: clamp(3.5rem, 9vw, 6rem) 0 0; }
+
+.notes h2 {
+  font-family: 'Montserrat Alternates', 'Poppins', sans-serif;
+  font-weight: 300;
+  font-size: clamp(1.65rem, 3.4vw, 2.25rem);
+  letter-spacing: -0.01em;
+  margin: 0 0 2rem;
+}
+
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1.25rem 1.5rem;
+}
+
+.note {
+  border-top: 2px solid;
+  padding-top: 1rem;
+}
+.note:nth-child(1) { border-color: var(--blue); }
+.note:nth-child(2) { border-color: var(--purple); }
+.note:nth-child(3) { border-color: var(--amber); }
+.note:nth-child(4) { border-color: var(--green); }
+
+.note h3 {
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.note p {
+  font-size: 0.86rem;
+  font-weight: 300;
+  color: var(--ink-2);
+  margin: 0;
+}
+.note em { color: var(--white); font-style: normal; font-weight: 500; }
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
+
+.site-foot {
+  position: relative;
+  z-index: 1;
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding: 2rem var(--gutter) 3rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.foot-text {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.76rem;
+  font-weight: 300;
+  color: var(--ink-3);
+}
+.foot-name { color: var(--ink-2); font-weight: 500; }
+.foot-sep { color: var(--magenta); font-weight: 600; }
+
+/* Foreground: fills the whitespace beside the footer text and stops flush with
+   the content column, so its right edge lines up with the right edge of the
+   results panel above — mirroring the text's alignment on the left. It must NOT
+   bleed off the viewport; that is background behaviour and it made the footer
+   look lopsided. */
+.ribbon--foot {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  opacity: 0.6;
+}
+/* below this the footer text uses the full width — no whitespace to fill */
+@media (max-width: 720px) {
+  .site-foot { flex-wrap: wrap; }
+  .ribbon--foot { display: none; }
+}
+
+/* ── Motion preferences ─────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
